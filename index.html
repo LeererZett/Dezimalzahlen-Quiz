@@ -83,6 +83,16 @@
   #gross .seite.zeitaus { box-shadow: inset 0 0 0 .6vw var(--rot); }
   #uhr.pause .zahl::after { content: ' ⏸'; font-size: 1.2vw; }
   @keyframes puls { from { transform: scale(1); } to { transform: scale(1.15); } }
+  .team .plz { width: 3vw !important; font-weight: 400 !important; background: #f2f2f2 !important; border-radius: 4px; text-align: center; font-size: 1.1vw; }
+  .team .plzlab { font-size: 1vw; color: #777; }
+  .losleiste { position: absolute; left: 3vw; bottom: 3vh; display: flex; align-items: center; gap: .7vw; flex-wrap: wrap; max-width: 60vw; font-family: var(--text); z-index: 2; }
+  .losleiste button { font: inherit; font-size: 1.3vw; border: 2px solid var(--blau); color: var(--blau); background: #fff; border-radius: 10px; padding: .7vh .9vw; cursor: pointer; }
+  .losleiste button:hover { background: #eef1ff; }
+  #gross .seite.zeitaus .losleiste button { background: var(--blau); color: #fff; animation: leuchten .8s infinite alternate; }
+  @keyframes leuchten { from { box-shadow: 0 0 0 0 rgba(36,66,184,.0); } to { box-shadow: 0 0 0 .5vw rgba(36,66,184,.35); } }
+  #gross.loesung .vor, #gross:not(.loesung) .rueck { pointer-events: none; }
+  .losergebnis { font-family: var(--hand); font-size: 3vw; color: var(--rot); font-weight: 700; min-width: 20vw; }
+  .losergebnis .alt { font-size: 1.4vw; color: #999; text-decoration: line-through; margin-right: .6vw; }
   footer { font-size: .9vw; color: #777; padding: 0 1.5vw .8vh; }
 </style>
 </head>
@@ -92,14 +102,12 @@
   <div class="teams" id="teams"></div>
   <div class="tools">
     <span class="zeitwahl">⏱ <button data-s="0">aus</button><button data-s="30">30 s</button><button data-s="45">45 s</button><button data-s="60">60 s</button><button id="tonBtn" title="Ton am Ende">🔔</button></span>
-    Los 1 bis <input id="losMax" type="number" min="2" max="30" value="6">
-    <button id="losBtn">🎲 Los</button>
     <button id="vollBtn" title="Vollbild">⛶</button>
     <button id="resetBtn" title="Alles zurücksetzen">↺ Neu</button>
   </div>
 </header>
 <main id="board"></main>
-<footer>Klick auf eine Karte: Aufgabe (die Uhr startet) · Klick auf die Uhr: Pause · noch ein Klick auf die Karte: Lösung mit Rechenweg · Punkte vergeben schließt die Karte (Esc schließt ohne Punkte). · Programm: R. Zimmermann, erstellt mit Unterstützung von KI · Lizenz: CC BY-NC-SA 4.0</footer>
+<footer>Klick auf eine Karte: Aufgabe (die Uhr startet) · Klick auf die Uhr: Pause · 🎲 Reihe anklicken: Los zieht einen Platz (👥 = Plätze je Reihe, Platz 1 = vorn) · noch ein Klick auf die Karte: Lösung mit Rechenweg · Punkte vergeben schließt die Karte (Esc schließt ohne Punkte). · Programm: R. Zimmermann, erstellt mit Unterstützung von KI · Lizenz: CC BY-NC-SA 4.0</footer>
 
 <div id="schleier">
   <div id="gross">
@@ -109,7 +117,6 @@
     </div>
   </div>
 </div>
-<div id="los"><div id="losZahl">3</div></div>
 
 <script>
 // ---------- kleine Bausteine ----------
@@ -206,16 +213,18 @@ const THEMEN = [
 
 // ---------- Zustand (bleibt beim Neuladen erhalten, wenn der Browser es erlaubt) ----------
 const SPEICHER = 'dezimal-quiz-6-reihen';
-let zustand = { teams: [['Wandreihe', 0], ['Mittlere Reihe', 0], ['Fensterreihe', 0]], weg: [] };
+let zustand = { teams: [['Wandreihe', 0, 8], ['Mittlere Reihe', 0, 8], ['Fensterreihe', 0, 8]], weg: [], topf: {} };
 try { const s = JSON.parse(localStorage.getItem(SPEICHER)); if (s && s.teams) zustand = s; } catch (e) {}
+zustand.teams.forEach(t => { if (t.length < 3) t.push(8); }); zustand.topf = zustand.topf || {};
 const sichern = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(zustand)); } catch (e) {} };
 
 function teamsZeigen() {
   const box = document.getElementById('teams'); box.innerHTML = '';
   zustand.teams.forEach((t, i) => {
     const d = document.createElement('div'); d.className = 'team';
-    d.innerHTML = `<input value="${t[0]}"><button>−</button><span class="pkt">${t[1]}</span><button>+</button>`;
-    d.querySelector('input').oninput = e => { t[0] = e.target.value; sichern(); };
+    d.innerHTML = `<input class="name" value="${t[0]}"><span class="plzlab" title="Anzahl Plätze in der Reihe">👥</span><input class="plz" type="number" min="1" max="20" value="${t[2]}" title="Anzahl Plätze in der Reihe"><button>−</button><span class="pkt">${t[1]}</span><button>+</button>`;
+    d.querySelector('.name').oninput = e => { t[0] = e.target.value; sichern(); };
+    d.querySelector('.plz').onchange = e => { t[2] = Math.max(1, Math.min(20, +e.target.value || 1)); e.target.value = t[2]; zustand.topf[i] = []; sichern(); };
     const [minus, plus] = d.querySelectorAll('button');
     minus.onclick = () => { t[1] -= 10; teamsZeigen(); sichern(); };
     plus.onclick = () => { t[1] += 10; teamsZeigen(); sichern(); };
@@ -241,7 +250,7 @@ let offen = null;
 function oeffnen(ti, stufe, el) {
   const th = THEMEN[ti], ka = th.karten[stufe], punkte = (stufe + 1) * 10;
   const kopf = `<div class="kartenkopf"><span>${th.name.replace('<br>', ' ')}</span><span class="p">${punkte} Punkte</span></div>`;
-  document.getElementById('seiteVor').innerHTML = `${zeit ? uhrHTML : ''}${kopf}<div class="aufgabe"><div class="auftrag">${ka.auf || th.auftrag}</div><div>${ka.a}</div></div><div class="hinweis">Klick → Lösung</div>`;
+  document.getElementById('seiteVor').innerHTML = `${zeit ? uhrHTML : ''}${kopf}<div class="aufgabe"><div class="auftrag">${ka.auf || th.auftrag}</div><div>${ka.a}</div></div><div class="hinweis">Klick → Lösung</div>${losHTML()}`;
   let vergabe = zustand.teams.map((t, i) => `<button class="ok" data-i="${i}">+${punkte} ${t[0]}</button>`).join('') + `<button data-i="-1">keiner</button>`;
   document.getElementById('seiteRueck').innerHTML = `${kopf}<div class="loes">${ka.l.join('')}</div><div class="vergabe">${vergabe}</div><div class="hinweis">Klick auf die Karte → zurück zur Aufgabe</div>`;
   document.querySelectorAll('#seiteRueck .vergabe button').forEach(btn => btn.onclick = ev => {
@@ -250,17 +259,38 @@ function oeffnen(ti, stufe, el) {
     zustand.weg.push(`${ti}-${stufe}`); sichern(); schliessen(); teamsZeigen(); brettZeigen();
   });
   offen = { el };
+  gezogen = [];
+  document.querySelectorAll('#seiteVor .losleiste button').forEach(btn => btn.onclick = ev => { ev.stopPropagation(); ziehen(+btn.dataset.i); });
   const g = document.getElementById('gross'); g.classList.remove('loesung');
   document.getElementById('schleier').classList.add('an');
   uhrStarten();
 }
 function schliessen() { document.getElementById('schleier').classList.remove('an'); offen = null; uhrStop(); }
 document.getElementById('gross').onclick = e => {
-  if (e.target.closest('.vergabe')) return;
+  if (e.target.closest('.vergabe') || e.target.closest('.losleiste')) return;
   if (e.target.closest('#uhr')) { uhrPause(); return; }      // Klick auf die Uhr: Pause / weiter
   const g = document.getElementById('gross'); g.classList.toggle('loesung');
   if (g.classList.contains('loesung')) uhrStop();           // Lösung gezeigt → Uhr hält an
 };
+
+// ---------- Los: ein Platz aus einer Reihe ----------
+// gerecht: in jeder Reihe kommt erst jeder Platz einmal dran, dann beginnt der Topf von vorn
+let gezogen = [];     // auf dieser Karte schon gezogen (Anzeige durchgestrichen)
+const losHTML = () => `<div class="losleiste">🎲 ${zustand.teams.map((t, i) => `<button data-i="${i}">${t[0]}</button>`).join('')}<span class="losergebnis" id="losErg"></span></div>`;
+function ziehen(i) {
+  uhrStop(); const u = document.getElementById('uhr'); if (u && !u.classList.contains('aus')) u.classList.add('pause');
+  const n = zustand.teams[i][2];
+  let topf = (zustand.topf[i] || []).filter(p => p <= n);
+  if (!topf.length) topf = Array.from({ length: n }, (_, k) => k + 1);
+  const platz = topf[Math.floor(Math.random() * topf.length)];
+  zustand.topf[i] = topf.filter(p => p !== platz); sichern();
+  const erg = document.getElementById('losErg'); let k = 0;
+  const alt = gezogen.map(g => `<span class="alt">${g}</span>`).join('');
+  const t = setInterval(() => {
+    erg.innerHTML = alt + `${zustand.teams[i][0]} · Platz ${1 + Math.floor(Math.random() * n)}`;
+    if (++k > 10) { clearInterval(t); erg.innerHTML = alt + `${zustand.teams[i][0]} · Platz ${platz}`; gezogen.push(`${zustand.teams[i][0]} ${platz}`); }
+  }, 60);
+}
 
 // ---------- Timer ----------
 let zeit = 45, ton = true;
@@ -315,15 +345,8 @@ document.querySelectorAll('.zeitwahl button[data-s]').forEach(b => b.onclick = (
 document.getElementById('tonBtn').onclick = () => { ton = !ton; try { localStorage.setItem(SPEICHER + '-ton', ton ? 'an' : 'aus'); } catch (e) {} zeitwahlZeigen(); };
 zeitwahlZeigen();
 document.getElementById('schleier').onclick = e => { if (e.target.id === 'schleier') schliessen(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { schliessen(); document.getElementById('los').classList.remove('an'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') schliessen(); });
 
-document.getElementById('losBtn').onclick = () => {
-  const max = Math.max(2, +document.getElementById('losMax').value || 6);
-  const z = document.getElementById('losZahl'), box = document.getElementById('los');
-  box.classList.add('an'); let n = 0;
-  const t = setInterval(() => { z.textContent = 1 + Math.floor(Math.random() * max); if (++n > 12) clearInterval(t); }, 70);
-};
-document.getElementById('los').onclick = () => document.getElementById('los').classList.remove('an');
 document.getElementById('vollBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} };
 let resetBereit = null;
 document.getElementById('resetBtn').onclick = (e) => {
@@ -332,7 +355,7 @@ document.getElementById('resetBtn').onclick = (e) => {
     btn.textContent = 'Sicher? Nochmal klicken'; resetBereit = setTimeout(() => { btn.textContent = '↺ Neu'; resetBereit = null; }, 3000); return;
   }
   clearTimeout(resetBereit); resetBereit = null; btn.textContent = '↺ Neu';
-  zustand = { teams: zustand.teams.map(t => [t[0], 0]), weg: [] }; sichern(); teamsZeigen(); brettZeigen();
+  zustand = { teams: zustand.teams.map(t => [t[0], 0, t[2]]), weg: [], topf: {} }; sichern(); teamsZeigen(); brettZeigen();
 };
 teamsZeigen(); brettZeigen();
 </script>
