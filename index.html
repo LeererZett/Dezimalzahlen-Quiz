@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dezimalzahlen-Quiz · Klasse 6</title>
+<meta name="claude:search" content="Ein Punkte-Quiz für den Mathematikunterricht in Klasse 6 zum Wiederholen von Dezimalzahlen, ähnlich wie Jeopardy. Sechs Themen mit Karten zu 10, 20 und 30 Punkten; ein Klick dreht eine Karte groß auf die Aufgabe, ein zweiter auf die Lösung mit Rechenweg. Mit Punktestand für Teams und einem Los.">
+<style>
+  :root {
+    --grau: #e4e4e4; --rosa: #F19B91; --blau: #2442b8; --gruen: #2e9e3e; --rot: #d0102e;
+    --hand: "Chalkboard SE", "Chalkboard", "Comic Neue", "Comic Sans MS", "Comic Relief", cursive;
+    --text: "Fira Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--grau); font-family: var(--text); color: #111; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 1.2vw; padding: 1vh 1.5vw; flex-wrap: wrap; }
+  h1 { font-size: 2.6vw; font-style: italic; margin: 0 1vw 0 0; white-space: nowrap; }
+  .teams { display: flex; gap: 0.8vw; flex-wrap: wrap; }
+  .team { background: #fff; border-radius: 10px; padding: 0.4vh 0.8vw; display: flex; align-items: center; gap: 0.5vw; font-size: 1.5vw; }
+  .team input { width: 11vw; font: inherit; border: none; background: transparent; font-weight: 600; }
+  .team .pkt { min-width: 3.2vw; text-align: right; font-weight: 700; color: var(--blau); }
+  .team button, .tools button { font: inherit; font-size: 1.1vw; border: none; border-radius: 6px; background: #ddd; cursor: pointer; padding: 0.2vh 0.5vw; }
+  .tools { margin-left: auto; display: flex; gap: 0.6vw; align-items: center; font-size: 1.2vw; }
+  .tools input { width: 3.5vw; font: inherit; }
+  .tools button { background: var(--rosa); color: #fff; font-weight: 600; padding: 0.6vh 0.9vw; }
+  #board { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: auto repeat(3, 1fr); gap: 1vw; padding: 1vh 1.5vw 2vh; }
+  .kopf { display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-style: italic; font-size: 1.6vw; line-height: 1.15; color: #222; padding: 0.5vh 0; }
+  .karte { perspective: 900px; cursor: pointer; }
+  .karte .innen { position: relative; width: 100%; height: 100%; transition: transform .5s; transform-style: preserve-3d; }
+  .karte .vorn, .karte .hinten { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; display: flex; align-items: center; justify-content: center; }
+  .karte .vorn { background: var(--rosa); color: #fff; font-size: 5vw; font-weight: 800; box-shadow: 0 3px 8px rgba(0,0,0,.15); }
+  .karte .hinten { background: #fff; transform: rotateY(180deg); font-family: var(--hand); color: var(--blau); font-size: 1.6vw; }
+  .karte.weg .innen { transform: rotateY(180deg); }
+  .karte.weg { cursor: default; opacity: .45; }
+  /* große Karte */
+  #schleier { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #schleier.an { display: flex; }
+  #gross { width: 78vw; height: 80vh; perspective: 1600px; }
+  #gross .innen { position: relative; width: 100%; height: 100%; transition: transform .6s; transform-style: preserve-3d; }
+  #gross.loesung .innen { transform: rotateY(180deg); }
+  #gross .seite { position: absolute; inset: 0; border-radius: 22px; backface-visibility: hidden; background: #fff; padding: 3vh 3vw; display: flex; flex-direction: column; overflow: auto; cursor: pointer; }
+  #gross .rueck { transform: rotateY(180deg); }
+  .kartenkopf { font-family: var(--hand); color: var(--gruen); font-size: 2.2vw; border-bottom: 3px solid var(--gruen); padding-bottom: .6vh; margin-bottom: 2vh; margin-top: 1.5vh; display: flex; justify-content: space-between; }
+  .kartenkopf .p { color: var(--rot); }
+  .aufgabe { font-family: var(--hand); color: var(--blau); font-size: 4.4vw; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3vh; }
+  .auftrag { font-size: 2.4vw; color: #444; }
+  .loes { font-family: var(--hand); color: var(--blau); font-size: 2.6vw; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2.2vh; }
+  .loes .zeile { display: flex; align-items: center; flex-wrap: wrap; gap: .6vw; }
+  .loes .klein { font-size: 1.9vw; color: #555; }
+  .erg { border-bottom: 3px double var(--blau); padding: 0 .2vw; }
+  .hinweis { position: absolute; top: 1vh; right: 2vw; font-family: var(--text); font-size: 1.1vw; color: #888; }
+  .vergabe { display: flex; gap: .8vw; justify-content: center; margin-top: 1vh; font-family: var(--text); flex-wrap: wrap; }
+  .vergabe button { font: inherit; font-size: 1.3vw; border: none; border-radius: 8px; padding: .8vh 1vw; background: var(--grau); cursor: pointer; }
+  .vergabe button.ok { background: var(--gruen); color: #fff; }
+  /* Mathe-Bausteine */
+  .bruch { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.05; margin: 0 .15em; }
+  .bruch .z { border-bottom: .07em solid currentColor; padding: 0 .15em; }
+  .bruch .n { padding: 0 .15em; }
+  .gl { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 .2em; }
+  .gl .u { color: var(--rot); font-size: .55em; line-height: 1; min-height: 1em; }
+  .gl .s { line-height: 1; }
+  .rot { color: var(--rot); } .gruen { color: var(--gruen); } .grau { color: #777; }
+  .mark-rot { background: rgba(208,16,46,.22); border-radius: 4px; padding: 0 .05em; }
+  .mark-gruen { background: rgba(46,158,62,.25); border-radius: 4px; padding: 0 .05em; }
+  .per { text-decoration: overline; }
+  .schema { position: relative; font-family: var(--hand); color: var(--blau); margin-left: 1.4em; align-self: flex-start; }
+  .schema span { position: absolute; text-align: center; }
+  #los { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.4); z-index: 20; }
+  #los.an { display: flex; }
+  #los div { background: #fff; border-radius: 24px; padding: 4vh 6vw; font-size: 12vw; font-weight: 800; color: var(--rot); font-family: var(--hand); }
+  footer { font-size: .9vw; color: #777; padding: 0 1.5vw .8vh; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dezimalzahlen-Quiz</h1>
+  <div class="teams" id="teams"></div>
+  <div class="tools">
+    Los 1 bis <input id="losMax" type="number" min="2" max="30" value="6">
+    <button id="losBtn">🎲 Los</button>
+    <button id="vollBtn" title="Vollbild">⛶</button>
+    <button id="resetBtn" title="Alles zurücksetzen">↺ Neu</button>
+  </div>
+</header>
+<main id="board"></main>
+<footer>Klick auf eine Karte: Aufgabe · noch ein Klick: Lösung mit Rechenweg · Punkte vergeben schließt die Karte (Esc schließt ohne Punkte). · Programm: R. Zimmermann, erstellt mit Unterstützung von KI · Lizenz: CC BY-NC-SA 4.0</footer>
+
+<div id="schleier">
+  <div id="gross">
+    <div class="innen">
+      <div class="seite vor" id="seiteVor"></div>
+      <div class="seite rueck" id="seiteRueck"></div>
+    </div>
+  </div>
+</div>
+<div id="los"><div id="losZahl">3</div></div>
+
+<script>
+// ---------- kleine Bausteine ----------
+const B = (z, n) => `<span class="bruch"><span class="z">${z}</span><span class="n">${n}</span></span>`;
+const G = (z, n, g) => `${g}${B(z, n)}`;                       // gemischte Zahl
+const EQ = (u = '') => `<span class="gl"><span class="u">${u}</span><span class="s">=</span></span>`;
+const E = (s) => `<span class="erg">${s}</span>`;
+const R = (s) => `<span class="rot">${s}</span>`;
+
+// schriftliche Division im deutschen Schema; angehängte Nullen rot
+function division(z, n, maxSchritte = 6, periode = false) {
+  const zs = String(z), k0 = zs.length - 1, col = 1.05, dy = 1.25;
+  const teile = [];
+  const put = (txt, spalteRechts, zeile, rotLetzte = false, minus = false) => {
+    [...txt].reverse().forEach((ch, i) => {
+      teile.push({ x: (spalteRechts - i) * col, y: zeile * dy, t: ch, rot: rotLetzte && i === 0 });
+    });
+    if (minus) teile.push({ x: (spalteRechts - txt.length) * col + 0.15, y: zeile * dy, t: '–' });
+  };
+  let q0 = Math.floor(z / n), rest = z % n, ziff = '', zeile = 0, sp = k0;
+  [...zs].forEach((ch, i) => teile.push({ x: i * col, y: 0, t: ch }));
+  zeile++; put(String(q0 * n), k0, zeile, false, true);
+  const striche = [{ von: k0 - String(q0 * n).length, bis: k0, y: zeile }];
+  let n_ = 0;
+  while (rest !== 0 && n_ < maxSchritte) {
+    sp++; n_++;
+    const w = rest * 10, q = Math.floor(w / n); rest = w % n; ziff += q;
+    zeile++; put(String(w), sp, zeile, true);
+    zeile++; put(String(q * n), sp, zeile, false, true);
+    striche.push({ von: sp - String(q * n).length, bis: sp, y: zeile });
+  }
+  zeile++;
+  if (rest === 0) put('0', sp, zeile); else { put(String(rest * 10), sp + 1, zeile, true); teile.push({ x: (sp + 2.2) * col, y: zeile * dy, t: '…' }); }
+  const kopfX = (zs.length + 0.2) * col;
+  let ergebnis = `${q0},${ziff}`;
+  let html = `<div class="schema" style="height:${(zeile + 1) * dy}em; width:${(sp + 4) * col + 9}em">`;
+  teile.forEach(o => html += `<span style="left:${o.x}em; top:${o.y}em; width:${col}em" class="${o.rot ? 'rot' : ''}">${o.t}</span>`);
+  striche.forEach(s => html += `<span style="left:${(s.von + 0.6) * col}em; top:${s.y * dy + 1.12}em; width:${(s.bis - s.von + 0.4) * col}em; border-top:2px solid var(--blau); height:0"></span>`);
+  html += `<span style="left:${kopfX}em; top:0; white-space:nowrap; text-align:left">: ${n} = ${periode ? periode : E(ergebnis)}</span></div>`;
+  return html;
+}
+
+// Zahlen kommagerecht untereinander, aufgefüllte Nullen rot
+function spalten(zahlen, op, ergebnis, nk, uebertrag = '') {
+  const vk = Math.max(...zahlen.concat([ergebnis]).map(z => z.split(',')[0].length));
+  const zeile = (z, mitOp) => {
+    const [g, d = ''] = z.split(',');
+    let s = `<span style="display:inline-block; width:1em">${mitOp ? op : ''}</span>`;
+    s += '&nbsp;'.repeat(vk - g.length) .replace(/&nbsp;/g, '<span style="display:inline-block;width:.62em"></span>') + [...g].map(c => `<span style="display:inline-block;width:.62em;text-align:center">${c}</span>`).join('');
+    s += ',';
+    for (let i = 0; i < nk; i++) s += `<span style="display:inline-block;width:.62em;text-align:center" class="${i < d.length ? '' : 'rot'}">${i < d.length ? d[i] : '0'}</span>`;
+    return `<div>${s}</div>`;
+  };
+  let h = `<div style="display:inline-block; align-self:flex-start; margin-left:1em; font-family:var(--hand); line-height:1.35">`;
+  zahlen.forEach((z, i) => h += zeile(z, i === zahlen.length - 1));
+  h += `<div style="border-top:2px solid var(--blau); margin-left:1em; font-size:.5em; height:1em">${uebertrag}</div>`;
+  h += `<div style="border-bottom:5px double var(--blau)">${zeile(ergebnis, false)}</div></div>`;
+  return h;
+}
+
+// Ziffern einer Zahl einfärben: Rundungsstelle rot, Ziffer rechts daneben grün (wie in deinem Tafelbild)
+function rund(zahl, idx) {
+  let j = -1; for (let k = idx + 1; k < zahl.length; k++) if (/\d/.test(zahl[k])) { j = k; break; }
+  return [...zahl].map((c, i) => i === idx ? `<span class="mark-rot">${c}</span>` : i === j ? `<span class="mark-gruen">${c}</span>` : c).join('');
+}
+
+// ---------- die 18 Karten ----------
+const THEMEN = [
+  { name: 'Bruch →<br>Dezimalzahl', auftrag: 'Schreibe als Dezimalzahl.', karten: [
+    { a: B(41, 100), l: [`<div class="zeile">${B(41, 100)} ${EQ()} ${E('0,41')}</div>`, `<div class="klein">41 Hundertstel → 2 Stellen nach dem Komma</div>`] },
+    { a: B(13, 50), l: [`<div class="zeile">${B(13, 50)} ${EQ('·2')} ${B(26, 100)} ${EQ()} ${E('0,26')}</div>`, `<div class="klein">Nenner-Partner: 50 · 2 = 100</div>`] },
+    { a: B(27, 30), l: [`<div class="zeile">${B(27, 30)} ${EQ(':3')} ${B(9, 10)} ${EQ()} ${E('0,9')}</div>`, `<div class="klein">Erst kürzen, dann ablesen.</div>`] } ] },
+  { name: 'Dezimalzahl →<br>Bruch', auftrag: 'Schreibe als Bruch. Kürze, wenn möglich.', karten: [
+    { a: '0,3', l: [`<div class="zeile">0,3 ${EQ()} ${E(B(3, 10))}</div>`, `<div class="klein">„3 Zehntel“</div>`] },
+    { a: '0,08', l: [`<div class="zeile">0,08 ${EQ()} ${B(8, 100)} ${EQ(':4')} ${E(B(2, 25))}</div>`, `<div class="klein">„8 Hundertstel“ – 2 Stellen → Nenner 100</div>`] },
+    { a: '1,75', l: [`<div class="zeile">1,75 ${EQ()} ${G(75, 100, 1)} ${EQ(':25')} ${E(G(3, 4, 1))}</div>`, `<div class="klein">Die 1 Ganze bleibt vorn stehen.</div>`] } ] },
+  { name: 'schriftlich<br>dividieren', auftrag: 'Dividiere schriftlich.', karten: [
+    { a: '1 : 4', l: [division(1, 4)] },
+    { a: '9 : 40', l: [division(9, 40)] },
+    { a: '4 : 9', l: [division(4, 9, 3, `0,444… = ${E('0,<span class="per">4</span>')}`), `<div class="klein">Der Rest 4 kommt immer wieder → Periode.</div>`] } ] },
+  { name: 'Runden', auftrag: 'Runde.', karten: [
+    { auf: 'Runde auf Ganze.', a: '8,7', l: [`<div class="zeile">${rund('8,7', 0)} ≈ ${E('9')}</div>`, `<div class="klein">7 → aufrunden</div>`] },
+    { auf: 'Runde auf Hundertstel.', a: '3,141', l: [`<div class="zeile">${rund('3,141', 3)} ≈ ${E('3,14')}</div>`, `<div class="klein">1 → abrunden, alles dahinter fällt weg</div>`] },
+    { auf: 'Runde auf Zehntel.', a: '4,96', l: [`<div class="zeile">${rund('4,96', 2)} ≈ ${E('5,0')}</div>`, `<div class="klein">6 → aufrunden: 9 + 1 = 10 → 1 Ganzes übertragen</div>`] } ] },
+  { name: 'Vergleichen<br>Ordnen', auftrag: 'Setze &lt;, &gt; oder = ein.', karten: [
+    { a: '0,5 □ 0,45', l: [`<div class="zeile">0,5${R('0')} ${E('&gt;')} 0,45</div>`, `<div class="klein">Auffüllen: 0,50 und 0,45 – Zehntel: 5 &gt; 4</div>`] },
+    { a: '2,09 □ 2,1', l: [`<div class="zeile">2,09 ${E('&lt;')} 2,1${R('0')}</div>`, `<div class="klein">Einer gleich – Zehntel: 0 &lt; 1</div>`] },
+    { auf: 'Ordne von klein nach groß.', a: '0,3 · 0,03 · 0,33 · 0,303', l: [`<div class="klein">aufgefüllt: 0,3${R('00')} · 0,03${R('0')} · 0,33${R('0')} · 0,303</div>`, `<div class="zeile">${E('0,03 &lt; 0,3 &lt; 0,303 &lt; 0,33')}</div>`] } ] },
+  { name: 'Plus und<br>Minus', auftrag: 'Rechne schriftlich.', karten: [
+    { a: '2,5 + 1,3', l: [spalten(['2,5', '1,3'], '+', '3,8', 1), `<div class="klein">Überschlag: 3 + 1 = 4 ✓</div>`] },
+    { a: '6,4 + 2,75', l: [spalten(['6,4', '2,75'], '+', '9,15', 2, '<span style="margin-left:1.24em">1</span>'), `<div class="klein">6,4 = 6,40 · Überschlag: 6 + 3 = 9 ✓</div>`] },
+    { a: '12 – 4,38', l: [spalten(['12', '4,38'], '–', '7,62', 2), `<div class="klein">12 = 12,00 · wie 1200 – 438 = 762 · Überschlag: 12 – 4 = 8 ✓</div>`] } ] },
+];
+
+// ---------- Zustand (bleibt beim Neuladen erhalten, wenn der Browser es erlaubt) ----------
+const SPEICHER = 'dezimal-quiz-6-reihen';
+let zustand = { teams: [['Wandreihe', 0], ['Mittlere Reihe', 0], ['Fensterreihe', 0]], weg: [] };
+try { const s = JSON.parse(localStorage.getItem(SPEICHER)); if (s && s.teams) zustand = s; } catch (e) {}
+const sichern = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(zustand)); } catch (e) {} };
+
+function teamsZeigen() {
+  const box = document.getElementById('teams'); box.innerHTML = '';
+  zustand.teams.forEach((t, i) => {
+    const d = document.createElement('div'); d.className = 'team';
+    d.innerHTML = `<input value="${t[0]}"><button>−</button><span class="pkt">${t[1]}</span><button>+</button>`;
+    d.querySelector('input').oninput = e => { t[0] = e.target.value; sichern(); };
+    const [minus, plus] = d.querySelectorAll('button');
+    minus.onclick = () => { t[1] -= 10; teamsZeigen(); sichern(); };
+    plus.onclick = () => { t[1] += 10; teamsZeigen(); sichern(); };
+    box.appendChild(d);
+  });
+}
+
+function brettZeigen() {
+  const b = document.getElementById('board'); b.innerHTML = '';
+  THEMEN.forEach(th => { const k = document.createElement('div'); k.className = 'kopf'; k.innerHTML = th.name; b.appendChild(k); });
+  for (let stufe = 0; stufe < 3; stufe++) {
+    THEMEN.forEach((th, ti) => {
+      const id = `${ti}-${stufe}`;
+      const k = document.createElement('div'); k.className = 'karte' + (zustand.weg.includes(id) ? ' weg' : '');
+      k.innerHTML = `<div class="innen"><div class="vorn">${(stufe + 1) * 10}</div><div class="hinten">✓</div></div>`;
+      k.onclick = () => { if (!zustand.weg.includes(id)) oeffnen(ti, stufe, k); };
+      b.appendChild(k);
+    });
+  }
+}
+
+let offen = null;
+function oeffnen(ti, stufe, el) {
+  const th = THEMEN[ti], ka = th.karten[stufe], punkte = (stufe + 1) * 10;
+  const kopf = `<div class="kartenkopf"><span>${th.name.replace('<br>', ' ')}</span><span class="p">${punkte} Punkte</span></div>`;
+  document.getElementById('seiteVor').innerHTML = `${kopf}<div class="aufgabe"><div class="auftrag">${ka.auf || th.auftrag}</div><div>${ka.a}</div></div><div class="hinweis">Klick → Lösung</div>`;
+  let vergabe = zustand.teams.map((t, i) => `<button class="ok" data-i="${i}">+${punkte} ${t[0]}</button>`).join('') + `<button data-i="-1">keiner</button>`;
+  document.getElementById('seiteRueck').innerHTML = `${kopf}<div class="loes">${ka.l.join('')}</div><div class="vergabe">${vergabe}</div><div class="hinweis">Klick auf die Karte → zurück zur Aufgabe</div>`;
+  document.querySelectorAll('#seiteRueck .vergabe button').forEach(btn => btn.onclick = ev => {
+    ev.stopPropagation();
+    const i = +btn.dataset.i; if (i >= 0) zustand.teams[i][1] += punkte;
+    zustand.weg.push(`${ti}-${stufe}`); sichern(); schliessen(); teamsZeigen(); brettZeigen();
+  });
+  offen = { el };
+  const g = document.getElementById('gross'); g.classList.remove('loesung');
+  document.getElementById('schleier').classList.add('an');
+}
+function schliessen() { document.getElementById('schleier').classList.remove('an'); offen = null; }
+document.getElementById('gross').onclick = e => { if (!e.target.closest('.vergabe')) document.getElementById('gross').classList.toggle('loesung'); };
+document.getElementById('schleier').onclick = e => { if (e.target.id === 'schleier') schliessen(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { schliessen(); document.getElementById('los').classList.remove('an'); } });
+
+document.getElementById('losBtn').onclick = () => {
+  const max = Math.max(2, +document.getElementById('losMax').value || 6);
+  const z = document.getElementById('losZahl'), box = document.getElementById('los');
+  box.classList.add('an'); let n = 0;
+  const t = setInterval(() => { z.textContent = 1 + Math.floor(Math.random() * max); if (++n > 12) clearInterval(t); }, 70);
+};
+document.getElementById('los').onclick = () => document.getElementById('los').classList.remove('an');
+document.getElementById('vollBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} };
+let resetBereit = null;
+document.getElementById('resetBtn').onclick = (e) => {
+  const btn = e.currentTarget;
+  if (!resetBereit) {           // erst nachfragen (zweiter Klick bestätigt)
+    btn.textContent = 'Sicher? Nochmal klicken'; resetBereit = setTimeout(() => { btn.textContent = '↺ Neu'; resetBereit = null; }, 3000); return;
+  }
+  clearTimeout(resetBereit); resetBereit = null; btn.textContent = '↺ Neu';
+  zustand = { teams: zustand.teams.map(t => [t[0], 0]), weg: [] }; sichern(); teamsZeigen(); brettZeigen();
+};
+teamsZeigen(); brettZeigen();
+</script>
+</body>
+</html>
