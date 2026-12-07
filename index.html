@@ -69,6 +69,20 @@
   #los { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.4); z-index: 20; }
   #los.an { display: flex; }
   #los div { background: #fff; border-radius: 24px; padding: 4vh 6vw; font-size: 12vw; font-weight: 800; color: var(--rot); font-family: var(--hand); }
+  .zeitwahl { display: flex; gap: .3vw; align-items: center; }
+  .zeitwahl button { background: #fff; color: #333; font-weight: 600; }
+  .zeitwahl button.an { background: var(--blau); color: #fff; }
+  #uhr { position: absolute; bottom: 3vh; right: 2.5vw; width: 11vw; height: 11vw; cursor: pointer; z-index: 2; }
+  #uhr svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  #uhr .bahn { fill: none; stroke: #eee; stroke-width: 9; }
+  #uhr .rest { fill: none; stroke: var(--gruen); stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset .25s linear, stroke .3s; }
+  #uhr .zahl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--text); font-weight: 800; font-size: 3.2vw; color: #333; }
+  #uhr.knapp .rest { stroke: #f39200; }
+  #uhr.aus .rest { stroke: var(--rot); }
+  #uhr.aus .zahl { color: var(--rot); font-size: 1.5vw; animation: puls .8s infinite alternate; }
+  #gross .seite.zeitaus { box-shadow: inset 0 0 0 .6vw var(--rot); }
+  #uhr.pause .zahl::after { content: ' ⏸'; font-size: 1.2vw; }
+  @keyframes puls { from { transform: scale(1); } to { transform: scale(1.15); } }
   footer { font-size: .9vw; color: #777; padding: 0 1.5vw .8vh; }
 </style>
 </head>
@@ -77,6 +91,7 @@
   <h1>Dezimalzahlen-Quiz</h1>
   <div class="teams" id="teams"></div>
   <div class="tools">
+    <span class="zeitwahl">⏱ <button data-s="0">aus</button><button data-s="30">30 s</button><button data-s="45">45 s</button><button data-s="60">60 s</button><button id="tonBtn" title="Ton am Ende">🔔</button></span>
     Los 1 bis <input id="losMax" type="number" min="2" max="30" value="6">
     <button id="losBtn">🎲 Los</button>
     <button id="vollBtn" title="Vollbild">⛶</button>
@@ -84,7 +99,7 @@
   </div>
 </header>
 <main id="board"></main>
-<footer>Klick auf eine Karte: Aufgabe · noch ein Klick: Lösung mit Rechenweg · Punkte vergeben schließt die Karte (Esc schließt ohne Punkte). · Programm: R. Zimmermann, erstellt mit Unterstützung von KI · Lizenz: CC BY-NC-SA 4.0</footer>
+<footer>Klick auf eine Karte: Aufgabe (die Uhr startet) · Klick auf die Uhr: Pause · noch ein Klick auf die Karte: Lösung mit Rechenweg · Punkte vergeben schließt die Karte (Esc schließt ohne Punkte). · Programm: R. Zimmermann, erstellt mit Unterstützung von KI · Lizenz: CC BY-NC-SA 4.0</footer>
 
 <div id="schleier">
   <div id="gross">
@@ -226,7 +241,7 @@ let offen = null;
 function oeffnen(ti, stufe, el) {
   const th = THEMEN[ti], ka = th.karten[stufe], punkte = (stufe + 1) * 10;
   const kopf = `<div class="kartenkopf"><span>${th.name.replace('<br>', ' ')}</span><span class="p">${punkte} Punkte</span></div>`;
-  document.getElementById('seiteVor').innerHTML = `${kopf}<div class="aufgabe"><div class="auftrag">${ka.auf || th.auftrag}</div><div>${ka.a}</div></div><div class="hinweis">Klick → Lösung</div>`;
+  document.getElementById('seiteVor').innerHTML = `${zeit ? uhrHTML : ''}${kopf}<div class="aufgabe"><div class="auftrag">${ka.auf || th.auftrag}</div><div>${ka.a}</div></div><div class="hinweis">Klick → Lösung</div>`;
   let vergabe = zustand.teams.map((t, i) => `<button class="ok" data-i="${i}">+${punkte} ${t[0]}</button>`).join('') + `<button data-i="-1">keiner</button>`;
   document.getElementById('seiteRueck').innerHTML = `${kopf}<div class="loes">${ka.l.join('')}</div><div class="vergabe">${vergabe}</div><div class="hinweis">Klick auf die Karte → zurück zur Aufgabe</div>`;
   document.querySelectorAll('#seiteRueck .vergabe button').forEach(btn => btn.onclick = ev => {
@@ -237,9 +252,68 @@ function oeffnen(ti, stufe, el) {
   offen = { el };
   const g = document.getElementById('gross'); g.classList.remove('loesung');
   document.getElementById('schleier').classList.add('an');
+  uhrStarten();
 }
-function schliessen() { document.getElementById('schleier').classList.remove('an'); offen = null; }
-document.getElementById('gross').onclick = e => { if (!e.target.closest('.vergabe')) document.getElementById('gross').classList.toggle('loesung'); };
+function schliessen() { document.getElementById('schleier').classList.remove('an'); offen = null; uhrStop(); }
+document.getElementById('gross').onclick = e => {
+  if (e.target.closest('.vergabe')) return;
+  if (e.target.closest('#uhr')) { uhrPause(); return; }      // Klick auf die Uhr: Pause / weiter
+  const g = document.getElementById('gross'); g.classList.toggle('loesung');
+  if (g.classList.contains('loesung')) uhrStop();           // Lösung gezeigt → Uhr hält an
+};
+
+// ---------- Timer ----------
+let zeit = 45, ton = true;
+try { const z = localStorage.getItem(SPEICHER + '-zeit'); if (z !== null) zeit = +z; ton = localStorage.getItem(SPEICHER + '-ton') !== 'aus'; } catch (e) {}
+const U = 2 * Math.PI * 44;
+const uhrHTML = `<div id="uhr" title="Klick: Pause / weiter"><svg viewBox="0 0 100 100"><circle class="bahn" cx="50" cy="50" r="44"/><circle class="rest" cx="50" cy="50" r="44" stroke-dasharray="${U}" stroke-dashoffset="0"/></svg><div class="zahl"></div></div>`;
+let uhr = { ende: 0, rest: 0, laeuft: false, t: null };
+function uhrZeigen(sek) {
+  const el = document.getElementById('uhr'); if (!el) return;
+  el.querySelector('.zahl').textContent = sek > 0 ? Math.ceil(sek) : 'Zeit!';
+  el.querySelector('.rest').style.strokeDashoffset = sek > 0 ? U * (1 - sek / zeit) : 0;
+  document.getElementById('seiteVor').classList.toggle('zeitaus', sek <= 0);
+  el.classList.toggle('knapp', sek > 0 && sek <= 10);
+  el.classList.toggle('aus', sek <= 0);
+}
+function uhrStarten() {
+  uhrStop(); if (!zeit) return;
+  uhr.rest = zeit; uhr.laeuft = true; uhr.ende = Date.now() + zeit * 1000;
+  uhrZeigen(zeit); uhr.t = setInterval(uhrTick, 200);
+}
+function uhrTick() {
+  if (!uhr.laeuft) return;
+  const sek = (uhr.ende - Date.now()) / 1000; uhrZeigen(sek);
+  if (sek <= 0) { uhrStop(); if (ton) piep(); }
+}
+function uhrStop() { clearInterval(uhr.t); uhr.laeuft = false; }
+function uhrPause() {
+  const el = document.getElementById('uhr'); if (!el || el.classList.contains('aus')) return;
+  if (uhr.laeuft) { uhr.rest = (uhr.ende - Date.now()) / 1000; uhrStop(); el.classList.add('pause'); }
+  else { uhr.laeuft = true; uhr.ende = Date.now() + uhr.rest * 1000; el.classList.remove('pause'); uhr.t = setInterval(uhrTick, 200); }
+}
+let audio = null;
+function piep() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.25, 0.5].forEach(d => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+      g.gain.setValueAtTime(0.25, audio.currentTime + d); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + d + 0.2);
+      o.start(audio.currentTime + d); o.stop(audio.currentTime + d + 0.22);
+    });
+  } catch (e) {}
+}
+function zeitwahlZeigen() {
+  document.querySelectorAll('.zeitwahl button[data-s]').forEach(b => b.classList.toggle('an', +b.dataset.s === zeit));
+  document.getElementById('tonBtn').textContent = ton ? '🔔' : '🔕';
+}
+document.querySelectorAll('.zeitwahl button[data-s]').forEach(b => b.onclick = () => {
+  zeit = +b.dataset.s; try { localStorage.setItem(SPEICHER + '-zeit', zeit); } catch (e) {} zeitwahlZeigen();
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}   // Ton freischalten
+});
+document.getElementById('tonBtn').onclick = () => { ton = !ton; try { localStorage.setItem(SPEICHER + '-ton', ton ? 'an' : 'aus'); } catch (e) {} zeitwahlZeigen(); };
+zeitwahlZeigen();
 document.getElementById('schleier').onclick = e => { if (e.target.id === 'schleier') schliessen(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { schliessen(); document.getElementById('los').classList.remove('an'); } });
 
